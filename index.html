@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CoinWatch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+:root{
+  --gold:#FFD93D;--gold2:#FF9A3C;--gold-soft:rgba(255,217,61,.15);
+  --gs:#00B140;--nav:64px;--f:'Nunito',sans-serif;
+}
+html,body{height:100%;background:#0d0d0d;font-family:var(--f);overflow:hidden;color:#fff;}
+.app{width:100%;height:100dvh;position:relative;overflow:hidden;max-width:430px;margin:0 auto;}
+.screen{position:absolute;inset:0;transition:transform .34s cubic-bezier(.4,0,.2,1);}
+.screen.off{transform:translateX(105%);pointer-events:none;}
+
+/* ── VIDEO AREA ── */
+.video-area{position:absolute;inset:0;background:var(--gs);overflow:hidden;}
+
+/* ── SCROLL MECHANIC ── */
+/* wrapper that holds current + next card, draggable */
+.vid-stack{position:absolute;inset:0;will-change:transform;}
+/* each card fills full screen */
+.vid-card{position:absolute;left:0;right:0;height:100%;overflow:hidden;}
+.vid-card.current{top:0;}
+.vid-card.next{top:100%;}      /* sits exactly one screen below */
+
+/* next-card peek label shown while dragging */
+.swipe-hint{
+  position:absolute;bottom:calc(var(--nav) + 22px);left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:7px;
+  background:rgba(0,0,0,.55);backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.14);border-radius:999px;
+  padding:6px 14px;font-size:12px;font-weight:700;color:rgba(255,255,255,.7);
+  opacity:0;transition:opacity .15s;pointer-events:none;z-index:9;white-space:nowrap;
+}
+.swipe-hint.show{opacity:1;}
+.swipe-hint i{font-size:14px;color:var(--gold);}
+
+/* next-card timeline bar shown while dragging */
+.next-tl{
+  position:absolute;bottom:calc(var(--nav) + 8px);left:14px;right:14px;z-index:9;
+  opacity:0;transition:opacity .15s;pointer-events:none;
+}
+.next-tl.show{opacity:1;}
+.next-tl-track{height:3px;background:rgba(255,255,255,.18);border-radius:3px;position:relative;}
+.next-tl-fill{height:100%;width:0%;background:linear-gradient(to right,var(--gold),var(--gold2));border-radius:3px;}
+.next-tl-label{font-size:10px;color:rgba(255,255,255,.45);font-weight:600;margin-bottom:5px;
+  display:flex;justify-content:space-between;}
+.video-area video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+.vg-top{position:absolute;top:0;left:0;right:0;height:180px;background:linear-gradient(to bottom,rgba(0,0,0,.55) 0%,transparent 100%);pointer-events:none;z-index:2;}
+.vg-bot{position:absolute;bottom:0;left:0;right:0;height:420px;background:linear-gradient(to top,rgba(0,0,0,.82) 0%,rgba(0,0,0,.1) 70%,transparent 100%);pointer-events:none;z-index:2;}
+
+/* ── COIN PARTICLES (big, satisfying) ── */
+.coin-rain{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:8;}
+
+/* big coin burst – appears near the marker */
+.coin-burst{
+  position:absolute;
+  display:flex;align-items:center;justify-content:center;
+  animation:burstAnim .85s cubic-bezier(.2,.8,.4,1) forwards;
+  pointer-events:none;
+}
+@keyframes burstAnim{
+  0%  {transform:scale(0) rotate(-15deg);opacity:1;}
+  40% {transform:scale(1.18) rotate(6deg);opacity:1;}
+  70% {transform:scale(1.05) rotate(-2deg);opacity:1;}
+  100%{transform:scale(.7) rotate(0deg) translateY(-30px);opacity:0;}
+}
+.coin-face{
+  width:64px;height:64px;border-radius:50%;
+  background:radial-gradient(circle at 32% 28%,#fff7c0 0%,#FFD93D 38%,#FF9A3C 72%,#c96a00 100%);
+  border:3px solid rgba(255,255,255,.45);
+  box-shadow:0 0 0 4px rgba(255,180,0,.25), 0 8px 28px rgba(255,150,0,.5);
+  display:flex;align-items:center;justify-content:center;
+  position:relative;overflow:hidden;
+}
+.coin-face::before{
+  content:'';position:absolute;top:6px;left:10px;
+  width:18px;height:18px;border-radius:50%;
+  background:rgba(255,255,255,.28);
+}
+.coin-face i{font-size:28px;color:rgba(120,60,0,.75);position:relative;z-index:1;}
+
+/* floating +N label that shoots up */
+.float-label{
+  position:absolute;
+  font-family:var(--f);font-size:28px;font-weight:900;
+  color:#fff;letter-spacing:-.01em;
+  text-shadow:0 2px 0 rgba(0,0,0,.5),0 0 20px rgba(255,200,0,.8);
+  animation:floatUp .95s ease-out forwards;
+  pointer-events:none;white-space:nowrap;
+  paint-order:stroke fill;
+  -webkit-text-stroke:2px rgba(200,100,0,.4);
+}
+@keyframes floatUp{
+  0%  {opacity:0;transform:translateY(0) scale(.6);}
+  15% {opacity:1;transform:translateY(-10px) scale(1.15);}
+  60% {opacity:1;transform:translateY(-55px) scale(1);}
+  100%{opacity:0;transform:translateY(-110px) scale(.8);}
+}
+
+/* x2 burst */
+.x2pop{
+  position:absolute;top:38%;left:50%;transform:translate(-50%,-50%) scale(0);
+  font-family:var(--f);font-size:58px;font-weight:900;
+  color:var(--gold);letter-spacing:-.03em;
+  text-shadow:0 0 50px rgba(255,180,0,.8),0 3px 0 rgba(0,0,0,.5);
+  animation:x2anim 1.1s cubic-bezier(.34,1.56,.64,1) forwards;
+  pointer-events:none;z-index:20;white-space:nowrap;
+}
+@keyframes x2anim{
+  0%  {transform:translate(-50%,-50%) scale(0);opacity:1;}
+  50% {transform:translate(-50%,-50%) scale(1.12);opacity:1;}
+  100%{transform:translate(-50%,-100px) scale(.65);opacity:0;}
+}
+
+/* ── TOP BAR ── */
+.topbar{position:absolute;top:0;left:0;right:0;z-index:5;padding:18px 16px 0;display:flex;align-items:center;justify-content:space-between;}
+.tabs{display:flex;align-items:center;}
+.tab{font-size:16px;font-weight:700;color:rgba(255,255,255,.45);padding:0 13px 8px;cursor:pointer;position:relative;transition:color .15s;letter-spacing:-.01em;}
+.tab.on{color:#fff;}
+.tab.on::after{content:'';position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:20px;height:2.5px;background:#fff;border-radius:2px;}
+.coin-badge{
+  display:flex;align-items:center;gap:6px;
+  background:rgba(0,0,0,.45);backdrop-filter:blur(14px);
+  border:1.5px solid rgba(255,217,61,.32);border-radius:999px;
+  padding:6px 14px 6px 10px;
+}
+.badge-coin{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff7c0,#FFD93D 50%,#FF9A3C 85%);border:2px solid rgba(255,255,255,.35);box-shadow:0 0 10px rgba(255,180,0,.4);flex-shrink:0;}
+.cnum{font-size:16px;font-weight:900;color:#FFE566;font-variant-numeric:tabular-nums;min-width:30px;letter-spacing:-.02em;}
+
+/* ── RIGHT SIDEBAR ── */
+.sidebar{position:absolute;right:10px;bottom:calc(var(--nav) + 110px);z-index:5;display:flex;flex-direction:column;align-items:center;gap:22px;}
+.sact{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;}
+.av-wrap{position:relative;}
+.sav{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#f093fb,#f5576c);border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;}
+.sav i{font-size:22px;color:#fff;}
+.av-plus{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:linear-gradient(135deg,#ff0050,#ff4088);color:#fff;font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center;border:2px solid #0d0d0d;line-height:1;}
+.sring{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.13);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;transition:background .15s,transform .12s;}
+.sring:active{transform:scale(.88);}
+.sring i{font-size:25px;color:#fff;}
+.slbl{font-size:12px;color:#fff;font-weight:700;text-shadow:0 1px 5px rgba(0,0,0,.7);}
+.sact.liked .sring{background:rgba(255,45,85,.2);}
+.sact.liked .sring i{color:#ff2d55;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.disc-spin{animation:spin 5s linear infinite;}
+
+/* ── VIDEO META ── */
+.vmeta{position:absolute;bottom:calc(var(--nav) + 62px);left:14px;right:62px;z-index:5;}
+.vauthor{font-size:16px;font-weight:800;margin-bottom:5px;text-shadow:0 1px 6px rgba(0,0,0,.6);letter-spacing:-.01em;}
+.vdesc{font-size:13px;color:rgba(255,255,255,.85);line-height:1.55;text-shadow:0 1px 4px rgba(0,0,0,.5);font-weight:500;}
+.vsound{margin-top:7px;display:flex;align-items:center;gap:5px;font-size:11.5px;color:rgba(255,255,255,.65);font-weight:600;}
+.vsound i{font-size:13px;}
+
+/* ── TIMELINE ── */
+.tl-wrap{position:absolute;bottom:var(--nav);left:0;right:0;z-index:5;padding:0 14px 10px;}
+.tl-times{display:flex;justify-content:space-between;margin-bottom:10px;}
+.tl-times span{font-size:11px;color:rgba(255,255,255,.45);font-weight:600;}
+.tl-track{position:relative;height:3px;background:rgba(255,255,255,.18);border-radius:3px;cursor:pointer;margin-top:30px;}
+.tl-fill{height:100%;background:linear-gradient(to right,var(--gold),var(--gold2));border-radius:3px;position:relative;transition:width .1s linear;}
+.tl-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:2.5px solid var(--gold);position:absolute;right:-7px;top:-5.5px;box-shadow:0 0 0 4px rgba(255,200,0,.2);opacity:0;transform:scale(.6);transition:opacity .15s,transform .15s;}
+.tl-track:hover .tl-thumb{opacity:1;transform:scale(1);}
+.mkrs{position:absolute;top:0;left:0;right:0;height:3px;pointer-events:none;}
+.mk{position:absolute;top:-28px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:0;}
+.mk-lbl{font-size:9px;font-weight:800;color:var(--gold);white-space:nowrap;letter-spacing:.02em;}
+.mk-line{width:1.5px;height:10px;background:rgba(255,217,61,.5);margin-top:4px;}
+.mk-dot{width:6px;height:6px;border-radius:50%;background:var(--gold);border:1.5px solid rgba(255,255,255,.5);margin-top:3px;box-shadow:0 0 6px rgba(255,180,0,.5);}
+.mk.passed .mk-lbl{color:rgba(255,217,61,.4);}
+.mk.passed .mk-dot{background:rgba(255,217,61,.4);}
+.mk-bonus .mk-pill{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#5a3000;font-size:9px;font-weight:900;border-radius:5px;padding:1px 5px;box-shadow:0 0 8px rgba(255,150,0,.4);}
+
+/* ── BOTTOM NAV ── */
+.bnav{position:absolute;bottom:0;left:0;right:0;height:var(--nav);background:rgba(8,8,8,.94);backdrop-filter:blur(24px);border-top:.5px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-around;padding:0 4px 8px;z-index:10;}
+.ni{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:4px 10px;}
+.ni i{font-size:26px;color:rgba(255,255,255,.38);transition:color .15s;}
+.ni.on i{color:#fff;}
+.ni span{font-size:10px;color:rgba(255,255,255,.38);font-weight:600;}
+.ni.on span{color:#fff;}
+.ncoin{
+  width:46px;height:30px;border-radius:9px;
+  background:linear-gradient(135deg,var(--gold) 0%,var(--gold2) 100%);
+  border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  position:relative;overflow:hidden;
+  transition:transform .12s,box-shadow .12s;
+  box-shadow:0 2px 16px rgba(255,180,0,.4);
+}
+.ncoin::before{content:'';position:absolute;top:0;left:0;right:0;height:50%;background:rgba(255,255,255,.18);border-radius:9px 9px 0 0;}
+.ncoin:hover{transform:scale(1.08);box-shadow:0 4px 24px rgba(255,180,0,.55);}
+.ncoin:active{transform:scale(.9);}
+.ncoin i{font-size:20px;color:rgba(70,35,0,.85);position:relative;}
+
+/* ══════════
+   HISTORY
+══════════ */
+#history{background:#0d0d0d;display:flex;flex-direction:column;}
+.hhdr{
+  padding:22px 16px 15px;
+  background:rgba(10,10,10,.97);backdrop-filter:blur(20px);
+  border-bottom:.5px solid rgba(255,255,255,.06);
+  display:flex;align-items:center;gap:10px;
+}
+.hbk{background:none;border:none;color:#fff;cursor:pointer;padding:4px;display:flex;}
+.hbk i{font-size:22px;}
+.htitle{font-size:18px;font-weight:900;flex:1;letter-spacing:-.02em;}
+.htotal{
+  display:flex;align-items:center;gap:6px;
+  background:var(--gold-soft);
+  border:1px solid rgba(255,217,61,.22);border-radius:999px;padding:5px 12px 5px 8px;
+}
+.htotal .badge-coin{width:20px;height:20px;}
+.htotal span{font-size:14px;font-weight:900;color:var(--gold);}
+
+.hlist{flex:1;overflow-y:auto;padding-bottom:calc(var(--nav) + 8px);}
+.hlist::-webkit-scrollbar{width:3px;}
+.hlist::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:2px;}
+
+.hempty{display:flex;flex-direction:column;align-items:center;gap:14px;padding:80px 24px;color:rgba(255,255,255,.25);}
+.hempty i{font-size:56px;}
+.hempty p{font-size:14px;text-align:center;line-height:1.65;font-weight:600;}
+
+.hitem{
+  display:flex;align-items:center;gap:13px;
+  padding:13px 16px;border-bottom:.5px solid rgba(255,255,255,.05);
+  cursor:pointer;transition:background .12s;position:relative;overflow:hidden;
+}
+.hitem::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(var(--gold),var(--gold2));opacity:0;transition:opacity .15s;}
+.hitem:hover{background:rgba(255,255,255,.04);}
+.hitem:hover::before{opacity:1;}
+.hthumb{width:54px;height:70px;border-radius:9px;flex-shrink:0;overflow:hidden;background:var(--gs);display:flex;align-items:center;justify-content:center;position:relative;}
+.hthumb i{font-size:22px;color:rgba(255,255,255,.45);}
+.hinfo{flex:1;min-width:0;}
+.hname{font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px;letter-spacing:-.01em;}
+.hauthor{font-size:12px;color:rgba(255,255,255,.38);font-weight:600;}
+.hcoins{display:flex;align-items:center;gap:5px;flex-shrink:0;}
+.hcoins .badge-coin{width:22px;height:22px;}
+.hcoins span{font-size:16px;font-weight:900;color:var(--gold);letter-spacing:-.02em;}
+
+/* ── MODAL ── */
+.mbg{position:absolute;inset:0;background:rgba(0,0,0,.76);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;z-index:30;opacity:0;pointer-events:none;transition:opacity .22s;}
+.mbg.open{opacity:1;pointer-events:all;}
+.mbox{width:min(315px,calc(100vw - 32px));background:#161616;border-radius:22px;border:.5px solid rgba(255,255,255,.1);overflow:hidden;transform:scale(.84) translateY(30px);transition:transform .3s cubic-bezier(.34,1.56,.64,1);}
+.mbg.open .mbox{transform:scale(1) translateY(0);}
+.mthumb{width:100%;height:150px;background:var(--gs);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;}
+.mthumb i{font-size:42px;color:rgba(255,255,255,.35);}
+.mbody{padding:18px 18px 20px;}
+.mhead{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;}
+.mtitle{font-size:15px;font-weight:800;line-height:1.3;flex:1;padding-right:10px;letter-spacing:-.01em;}
+.mclose{background:rgba(255,255,255,.09);border:none;color:rgba(255,255,255,.5);cursor:pointer;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .12s;}
+.mclose:hover{background:rgba(255,255,255,.15);}
+.mclose i{font-size:15px;}
+.mrow{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:.5px solid rgba(255,255,255,.06);}
+.mrow:last-of-type{border:none;}
+.mlbl{font-size:12px;color:rgba(255,255,255,.38);display:flex;align-items:center;gap:6px;font-weight:600;}
+.mlbl i{font-size:13px;}
+.mval{font-size:12.5px;font-weight:700;color:rgba(255,255,255,.82);}
+.mcbar{margin-top:14px;background:var(--gold-soft);border:1px solid rgba(255,217,61,.2);border-radius:14px;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;}
+.mcbar .ml{font-size:12px;color:rgba(255,217,61,.65);font-weight:700;}
+.mcbar .mv{display:flex;align-items:center;gap:7px;}
+.mcbar .mv .badge-coin{width:26px;height:26px;}
+.mcbar .mv span{font-size:24px;font-weight:900;color:var(--gold);letter-spacing:-.02em;}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ═══ FEED ═══ -->
+<div class="screen" id="feed">
+  <div class="video-area" id="videoArea">
+    <div class="vid-stack" id="vidStack">
+      <!-- current card -->
+      <div class="vid-card current" id="vidCurrent">
+        <div class="vg-top"></div>
+        <div class="vg-bot"></div>
+      </div>
+      <!-- next card (peeked during swipe) -->
+      <div class="vid-card next" id="vidNext">
+        <div class="vg-top"></div>
+        <div class="vg-bot"></div>
+        <!-- next card meta shown while dragging -->
+        <div style="position:absolute;bottom:calc(var(--nav) + 70px);left:14px;right:62px;z-index:5;">
+          <div id="nextAuthor" style="font-size:16px;font-weight:800;text-shadow:0 1px 6px rgba(0,0,0,.6);letter-spacing:-.01em;margin-bottom:4px;"></div>
+          <div style="font-size:13px;color:rgba(255,255,255,.75);font-weight:500;">Watch &amp; earn coins 🪙 Stay till the end for ×2 bonus!</div>
+        </div>
+        <!-- next card fake timeline -->
+        <div class="next-tl show" id="nextTl" style="opacity:1">
+          <div class="next-tl-label"><span>0:00</span><span>0:30</span></div>
+          <div class="next-tl-track"><div class="next-tl-fill" id="nextTlFill"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="coin-rain" id="coinRain"></div>
+  </div>
+  <div class="swipe-hint" id="swipeHint"><i class="ti ti-chevron-up"></i> swipe up for next video</div>
+
+  <div class="topbar">
+    <div class="tabs">
+      <span class="tab">Following</span>
+      <span class="tab on">For You</span>
+    </div>
+    <div class="coin-badge">
+      <div class="badge-coin"></div>
+      <span class="cnum" id="coinsNum">0</span>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="sact">
+      <div class="av-wrap">
+        <div class="sav"><i class="ti ti-user"></i></div>
+        <div class="av-plus">+</div>
+      </div>
+    </div>
+    <div class="sact" id="likeBtn">
+      <div class="sring"><i class="ti ti-heart"></i></div>
+      <span class="slbl">48.2K</span>
+    </div>
+    <div class="sact">
+      <div class="sring"><i class="ti ti-message-circle-2"></i></div>
+      <span class="slbl">1.3K</span>
+    </div>
+    <div class="sact">
+      <div class="sring"><i class="ti ti-share-3"></i></div>
+      <span class="slbl">Share</span>
+    </div>
+    <div class="sact">
+      <div class="sring disc-spin"><i class="ti ti-disc"></i></div>
+    </div>
+  </div>
+
+  <div class="vmeta">
+    <div class="vauthor">@creative_vibes</div>
+    <div class="vdesc">Watch & earn coins 🪙 Stay till the end for ×2 bonus!</div>
+    <div class="vsound"><i class="ti ti-music"></i> original sound – creative_vibes</div>
+  </div>
+
+  <div class="tl-wrap">
+    <div class="tl-times"><span id="tlCur">0:00</span><span>0:30</span></div>
+    <div class="tl-track" id="tlTrack">
+      <div class="tl-fill" id="tlFill" style="width:0%"><div class="tl-thumb"></div></div>
+      <div class="mkrs" id="mkrs"></div>
+    </div>
+  </div>
+
+  <nav class="bnav">
+    <div class="ni on"><i class="ti ti-home"></i><span>Home</span></div>
+    <div class="ni"><i class="ti ti-search"></i><span>Discover</span></div>
+    <button class="ncoin" id="navCoin" aria-label="Coin history"><i class="ti ti-coin"></i></button>
+    <div class="ni"><i class="ti ti-message-2"></i><span>Inbox</span></div>
+    <div class="ni"><i class="ti ti-user-circle"></i><span>Profile</span></div>
+  </nav>
+</div>
+
+<!-- ═══ HISTORY ═══ -->
+<div class="screen off" id="history">
+  <div class="hhdr">
+    <button class="hbk" id="histBack"><i class="ti ti-arrow-left"></i></button>
+    <span class="htitle">Earned Coins</span>
+    <div class="htotal">
+      <div class="badge-coin"></div>
+      <span id="histTotal">0</span>
+    </div>
+  </div>
+  <div class="hlist" id="histList">
+    <div class="hempty"><i class="ti ti-coin-off"></i><p>No videos watched yet.<br>Go earn some coins!</p></div>
+  </div>
+
+  <div class="mbg" id="mbg">
+    <div class="mbox">
+      <div class="mthumb" id="mThumb"><i class="ti ti-player-play"></i></div>
+      <div class="mbody">
+        <div class="mhead">
+          <span class="mtitle" id="mTitle"></span>
+          <button class="mclose" id="mClose"><i class="ti ti-x"></i></button>
+        </div>
+        <div class="mrow"><span class="mlbl"><i class="ti ti-user"></i>Profile</span><span class="mval" id="mAuthor"></span></div>
+        <div class="mrow"><span class="mlbl"><i class="ti ti-clock"></i>Watch time</span><span class="mval" id="mTime"></span></div>
+        <div class="mrow"><span class="mlbl"><i class="ti ti-calendar"></i>Date</span><span class="mval" id="mDate"></span></div>
+        <div class="mcbar">
+          <span class="ml">Coins earned</span>
+          <div class="mv"><div class="badge-coin"></div><span id="mCoins"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <nav class="bnav">
+    <div class="ni"><i class="ti ti-home"></i><span>Home</span></div>
+    <div class="ni"><i class="ti ti-search"></i><span>Discover</span></div>
+    <button class="ncoin" aria-label="Coin history"><i class="ti ti-coin"></i></button>
+    <div class="ni"><i class="ti ti-message-2"></i><span>Inbox</span></div>
+    <div class="ni"><i class="ti ti-user-circle"></i><span>Profile</span></div>
+  </nav>
+</div>
+
+</div>
+<script>
+const DUR=30;
+const MKS=[{s:5,c:10},{s:9,c:20},{s:14,c:35},{s:19,c:55},{s:24,c:80}];
+const VIDEOS=[
+  {title:'Morning Routine in 60 Seconds', author:'@creative_vibes',  likes:'48.2K', comments:'1.3K', sound:'original sound – creative_vibes',  bg:'#00B140', avatar:'linear-gradient(135deg,#f093fb,#f5576c)'},
+  {title:'City Walk Vibes ✨',             author:'@urban_explorer',  likes:'32.1K', comments:'874',  sound:'original sound – urban_explorer',  bg:'#5B2D8E', avatar:'linear-gradient(135deg,#4facfe,#00f2fe)'},
+  {title:'5-Min Workout Challenge 🔥',    author:'@fit_daily',       likes:'91.5K', comments:'3.2K', sound:'original sound – fit_daily',       bg:'#C0392B', avatar:'linear-gradient(135deg,#f7971e,#ffd200)'},
+  {title:'Cooking Hack You Need 🍳',      author:'@kitchenmagic',    likes:'24.8K', comments:'512',  sound:'original sound – kitchenmagic',    bg:'#D35400', avatar:'linear-gradient(135deg,#43e97b,#38f9d7)'},
+  {title:'Sunset Chill Session 🌅',       author:'@chill_moments',   likes:'67.3K', comments:'1.9K', sound:'Lo-fi beat – chill_moments',       bg:'#1A5276', avatar:'linear-gradient(135deg,#fa709a,#fee140)'},
+];
+let vidIdx=0;
+function VIDEO(){return VIDEOS[vidIdx];}
+let total=0,cur=0,playing=true,tmr=null,earned=0,passed=new Set(),done=false;
+const hist=[];
+const $=id=>document.getElementById(id);
+const coinsNum=$('coinsNum'),tlFill=$('tlFill'),tlCur=$('tlCur');
+
+/* ── build markers ── */
+const mkWrap=$('mkrs');
+MKS.forEach((m,idx)=>{
+  const el=document.createElement('div');
+  el.className='mk';el.style.left=(m.s/DUR)*100+'%';el.id='mk'+idx;
+  el.innerHTML=`<span class="mk-lbl">+${m.c}</span><div class="mk-line"></div><div class="mk-dot"></div>`;
+  mkWrap.appendChild(el);
+});
+const bon=document.createElement('div');
+bon.className='mk mk-bonus';bon.style.left='99%';
+bon.innerHTML=`<span class="mk-lbl"><span class="mk-pill">×2</span></span><div class="mk-line"></div><div class="mk-dot"></div>`;
+mkWrap.appendChild(bon);
+
+/* ── big coin + floating label animation ── */
+function spawnCoinBurst(coinAmt, mkEl){
+  const rain=$('coinRain');
+  const vw=rain.offsetWidth||375;
+  const vh=rain.offsetHeight||650;
+
+  // position near the marker on the timeline (bottom of video area)
+  let x, y;
+  if(mkEl){
+    const mkRect=mkEl.getBoundingClientRect();
+    const rainRect=rain.getBoundingClientRect();
+    x = mkRect.left - rainRect.left + mkRect.width/2 - 32;
+    y = vh * 0.52 + Math.random()*vh*0.12;
+  } else {
+    x = vw/2 - 32;
+    y = vh * 0.45;
+  }
+
+  // big coin
+  const burst=document.createElement('div');
+  burst.className='coin-burst';
+  burst.style.cssText=`left:${x}px;top:${y}px;width:64px;height:64px;`;
+  burst.innerHTML=`<div class="coin-face"><i class="ti ti-coin"></i></div>`;
+  rain.appendChild(burst);
+  setTimeout(()=>burst.remove(),880);
+
+  // floating +N number
+  const lbl=document.createElement('div');
+  lbl.className='float-label';
+  lbl.style.cssText=`left:${x-10}px;top:${y-10}px;`;
+  lbl.textContent=`+${coinAmt}`;
+  rain.appendChild(lbl);
+  setTimeout(()=>lbl.remove(),980);
+}
+
+function showX2(){
+  const el=document.createElement('div');el.className='x2pop';el.textContent='×2 BONUS!';
+  $('videoArea').appendChild(el);setTimeout(()=>el.remove(),1100);
+}
+
+/* ── tick ── */
+function tick(){
+  if(!playing)return;
+  cur=Math.min(cur+0.1,DUR);
+  tlFill.style.width=(cur/DUR)*100+'%';
+  tlCur.textContent=`0:${String(Math.floor(cur)).padStart(2,'0')}`;
+
+  MKS.forEach((m,idx)=>{
+    if(cur>=m.s&&!passed.has(m.s)){
+      passed.add(m.s);
+      earned+=m.c;total+=m.c;coinsNum.textContent=total;
+      const mkEl=document.getElementById('mk'+idx);
+      if(mkEl) mkEl.classList.add('passed');
+      spawnCoinBurst(m.c, mkEl);
+    }
+  });
+
+  if(cur>=DUR&&!done){
+    done=true;playing=false;clearInterval(tmr);
+    const b=earned;earned=earned*2;total+=b;coinsNum.textContent=total;
+    showX2();
+    hist.unshift({title:VIDEO().title,author:VIDEO().author,earned,watchedSec:DUR,date:new Date()});
+    setTimeout(()=>resetVid(false),2200);
+  }
+}
+
+function updateMeta(){
+  const v=VIDEO();
+  // author + sound
+  document.querySelector('.vauthor').textContent=v.author;
+  document.querySelector('.vsound').innerHTML=`<i class="ti ti-music"></i> ${v.sound}`;
+  // sidebar: likes, comments
+  const slbls=document.querySelectorAll('#feed .slbl');
+  if(slbls[0])slbls[0].textContent=v.likes;
+  if(slbls[1])slbls[1].textContent=v.comments;
+  // avatar gradient
+  document.querySelector('#feed .sav').style.background=v.avatar;
+  // background
+  document.getElementById('videoArea').style.background=v.bg;
+  document.getElementById('vidCurrent').style.background=v.bg;
+  // reset like state
+  document.getElementById('likeBtn').classList.remove('liked');
+}
+
+function swipeTransition(cb){
+  const va=document.getElementById('videoArea');
+  va.style.transition='transform .25s cubic-bezier(.4,0,.2,1),opacity .2s';
+  va.style.transform='translateY(-70px)';va.style.opacity='0';
+  setTimeout(()=>{
+    cb();
+    va.style.transition='none';va.style.transform='translateY(70px)';va.style.opacity='0';
+    setTimeout(()=>{
+      va.style.transition='transform .28s cubic-bezier(.4,0,.2,1),opacity .22s';
+      va.style.transform='translateY(0)';va.style.opacity='1';
+    },20);
+  },250);
+}
+
+function resetVid(nextVideo){
+  function doReset(){
+    cur=0;earned=0;passed.clear();done=false;playing=true;
+    document.querySelectorAll('.mk').forEach(el=>el.classList.remove('passed'));
+    updateMeta();
+    clearInterval(tmr);tmr=setInterval(tick,100);
+  }
+  if(nextVideo){
+    vidIdx=(vidIdx+1)%VIDEOS.length;
+    swipeTransition(doReset);
+  } else {
+    doReset();
+  }
+}
+
+$('tlTrack').addEventListener('click',e=>{
+  const r=e.currentTarget.getBoundingClientRect();
+  cur=((e.clientX-r.left)/r.width)*DUR;
+});
+$('likeBtn').addEventListener('click',function(){this.classList.toggle('liked');});
+tmr=setInterval(tick,100);
+
+/* ── nav ── */
+function goHistory(){
+  playing=false;clearInterval(tmr);
+  if(!done&&earned>0)hist.unshift({title:VIDEO().title,author:VIDEO().author,earned,watchedSec:Math.round(cur),date:new Date()});
+  $('histTotal').textContent=total;renderHist();
+  $('feed').classList.add('off');$('history').classList.remove('off');
+}
+$('navCoin').addEventListener('click',goHistory);
+$('histBack').addEventListener('click',()=>{
+  $('history').classList.add('off');$('feed').classList.remove('off');
+  playing=true;tmr=setInterval(tick,100);
+});
+
+const GSH=['#009933','#007a2e','#006621','#004d00','#00b34f'];
+function ts(i){return `background:${GSH[i%GSH.length]}`;}
+
+function renderHist(){
+  const list=$('histList');
+  if(!hist.length){
+    list.innerHTML='<div class="hempty"><i class="ti ti-coin-off"></i><p>No videos watched yet.<br>Go earn some coins!</p></div>';
+    return;
+  }
+  list.innerHTML=hist.map((v,i)=>`
+    <div class="hitem" data-i="${i}">
+      <div class="hthumb" style="${ts(i)}"><i class="ti ti-player-play"></i></div>
+      <div class="hinfo"><div class="hname">${v.title}</div><div class="hauthor">${v.author}</div></div>
+      <div class="hcoins"><div class="badge-coin"></div><span>${v.earned}</span></div>
+    </div>`).join('');
+  list.querySelectorAll('.hitem').forEach(el=>el.addEventListener('click',()=>openModal(hist[+el.dataset.i],+el.dataset.i)));
+}
+
+function openModal(v,i){
+  $('mThumb').style.cssText=ts(i)+';display:flex;align-items:center;justify-content:center;';
+  $('mTitle').textContent=v.title;
+  $('mAuthor').textContent=v.author;
+  $('mTime').textContent=`0:${String(Math.floor(v.watchedSec)).padStart(2,'0')} / 0:${String(DUR).padStart(2,'0')}`;
+  $('mDate').textContent=v.date.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+  $('mCoins').textContent=v.earned;
+  $('mbg').classList.add('open');
+}
+$('mClose').addEventListener('click',()=>$('mbg').classList.remove('open'));
+$('mbg').addEventListener('click',e=>{if(e.target===$('mbg'))$('mbg').classList.remove('open');});
+
+/* ── Live-drag swipe mechanic ── */
+(function(){
+  const THRESHOLD = 0.38;   // fraction of screen height to commit
+  const MAX_DRAG  = window.innerHeight * 0.72;
+  let ty=0, tx=0, dragging=false, committed=false;
+  const feed    = $('feed');
+  const stack   = $('vidStack');
+  const hint    = $('swipeHint');
+  const nextTl  = $('nextTl');
+
+  function setNextCard(){
+    const nv = VIDEOS[(vidIdx+1)%VIDEOS.length];
+    $('nextAuthor').textContent = nv.author;
+    $('nextTlFill').style.width = '0%';
+    $('vidNext').style.background = nv.bg;
+    // also update next-card's sound label if present
+    const ns = $('nextSound');
+    if(ns) ns.textContent = nv.sound;
+  }
+
+  function applyDrag(dy){
+    // clamp with rubber-band feel
+    const clamped = dy > MAX_DRAG
+      ? MAX_DRAG + (dy - MAX_DRAG) * 0.18
+      : dy < 0 ? dy * 0.18 : dy;
+    stack.style.transition = 'none';
+    stack.style.transform  = `translateY(${-clamped}px)`;
+    // show hint & next timeline once dragging begins
+    const prog = Math.min(clamped / MAX_DRAG, 1);
+    hint.classList.toggle('show', prog > 0.04);
+    // update next-card fake timeline based on drag progress (0→30s)
+    $('nextTlFill').style.width = (prog * 8) + '%';  // subtle: shows 0–8% while dragging
+  }
+
+  function commit(){
+    committed = true;
+    clearInterval(tmr);
+    if(!done&&earned>0)hist.unshift({title:VIDEO().title,author:VIDEO().author,earned,watchedSec:Math.round(cur),date:new Date()});
+    done = true;
+    // animate stack flying up
+    stack.style.transition = 'transform .32s cubic-bezier(.4,0,.2,1)';
+    stack.style.transform  = `translateY(-100%)`;
+    hint.classList.remove('show');
+    setTimeout(()=>{
+      vidIdx = (vidIdx+1) % VIDEOS.length;
+      stack.style.transition = 'none';
+      stack.style.transform  = 'translateY(0)';
+      // swap: next becomes current visually
+      // just reset state — updateMeta sets colours / text
+      cur=0;earned=0;passed.clear();done=false;playing=true;
+      document.querySelectorAll('.mk').forEach(el=>el.classList.remove('passed'));
+      updateMeta();
+      setNextCard();
+      clearInterval(tmr);tmr=setInterval(tick,100);
+      committed=false;dragging=false;
+    },340);
+  }
+
+  function cancel(){
+    stack.style.transition = 'transform .28s cubic-bezier(.4,0,.2,1)';
+    stack.style.transform  = 'translateY(0)';
+    hint.classList.remove('show');
+    dragging=false;
+  }
+
+  // ── Touch ──
+  feed.addEventListener('touchstart',e=>{
+    if(committed)return;
+    ty=e.touches[0].clientY; tx=e.touches[0].clientX; dragging=true;
+  },{passive:true});
+
+  feed.addEventListener('touchmove',e=>{
+    if(!dragging||committed)return;
+    const dy = ty - e.touches[0].clientY;
+    const dx = Math.abs(tx - e.touches[0].clientX);
+    if(dx > 30){dragging=false;return;}
+    if(dy>0) applyDrag(dy);
+  },{passive:true});
+
+  feed.addEventListener('touchend',e=>{
+    if(!dragging||committed)return;
+    const dy = ty - e.changedTouches[0].clientY;
+    if(dy > window.innerHeight * THRESHOLD) commit();
+    else cancel();
+  },{passive:true});
+
+  // ── Mouse (desktop drag) ──
+  let mouseDown=false;
+  feed.addEventListener('mousedown',e=>{if(committed)return;ty=e.clientY;tx=e.clientX;mouseDown=true;dragging=true;});
+  window.addEventListener('mousemove',e=>{
+    if(!mouseDown||!dragging||committed)return;
+    const dy=ty-e.clientY;
+    const dx=Math.abs(tx-e.clientX);
+    if(dx>30){dragging=false;mouseDown=false;cancel();return;}
+    if(dy>0)applyDrag(dy);
+  });
+  window.addEventListener('mouseup',e=>{
+    if(!mouseDown)return;mouseDown=false;
+    if(!dragging||committed)return;
+    const dy=ty-e.clientY;
+    if(dy>window.innerHeight*THRESHOLD)commit();
+    else cancel();
+  });
+
+  // ── Wheel (scroll wheel shortcut) ──
+  let wheelLock=false;
+  feed.addEventListener('wheel',e=>{
+    if(e.deltaY>30&&!wheelLock&&!committed){
+      wheelLock=true;setTimeout(()=>wheelLock=false,800);
+      commit();
+    }
+  },{passive:true});
+
+  // init next card
+  setNextCard();
+})();
+
+updateMeta();
+// tint current card bg on first load
+$('vidCurrent').style.background = VIDEO().bg;
+</script>
+</body>
+</html>
